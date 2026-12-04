@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Competitor Price Monitor — Live Postgres Realtime</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #0B0C10;
+      --bg-panel: #11131A;
+      --bg-panel-elevated: #171B26;
+      --border-hairline: #23293A;
+      --border-strong: #323B52;
+      --accent-blue: #0052FF;
+      --accent-blue-soft: #3D7BFF;
+      --accent-navy: #002980;
+      --accent-alert: #B85248;
+      --accent-alert-soft: #DE7C72;
+      --text-primary: #FFFFFF;
+      --text-body: #E2E8F0;
+      --text-muted: #8F9CAE;
+      --scrollbar-track: #0B0C10;
+      --scrollbar-thumb: #2F384E;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      *::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      *::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+      }
+      *::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    body {
+      margin: 0;
+      min-block-size: 100dvh;
+      background-color: var(--bg-canvas);
+      color: var(--text-body);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      line-height: 1.45;
+      padding: 20px;
+    }
+
+    .top-rail {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 4px solid var(--accent-blue);
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-panel);
+      padding: 16px 20px;
+      margin-block-end: 18px;
+    }
+
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-blue-soft);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(20px, 2.5vw, 26px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--accent-blue);
+      color: var(--text-primary);
+    }
+
+    .status-badge.status-error {
+      border-left-color: var(--accent-alert);
+      color: var(--accent-alert-soft);
+    }
+
+    .status-square {
+      inline-size: 8px;
+      block-size: 8px;
+      background: var(--accent-blue);
+      display: inline-block;
+    }
+
+    .status-badge.status-error .status-square {
+      background: var(--accent-alert);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-block-end: 18px;
+    }
+
+    @media (max-width: 640px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-left: 4px solid var(--accent-blue);
+      padding: 16px 18px;
+    }
+
+    .kpi-card.alert-kpi {
+      border-left-color: var(--accent-alert);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-block-end: 6px;
+    }
+
+    .kpi-value {
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      margin-block-start: 4px;
+      font-size: 13px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .section-block {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      margin-block-end: 18px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-panel-elevated);
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .section-meta {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .alerts-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .alert-empty {
+      padding: 22px 18px;
+      color: var(--text-muted);
+      font-size: 15px;
+    }
+
+    .alert-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      border-left: 6px solid var(--accent-alert);
+      background: rgba(184, 82, 72, 0.10);
+      animation: alertFlash 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .alert-row.alert-positive {
+      border-left-color: var(--accent-blue);
+      background: rgba(0, 82, 255, 0.10);
+    }
+
+    @keyframes alertFlash {
+      0% {
+        background: rgba(184, 82, 72, 0.34);
+        transform: translateX(-8px);
+      }
+      100% {
+        transform: translateX(0);
+      }
+    }
+
+    .alert-tag {
+      min-inline-size: 132px;
+      text-align: center;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: var(--accent-alert);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .alert-row.alert-positive .alert-tag {
+      background: var(--accent-blue);
+    }
+
+    .alert-main {
+      min-inline-size: 0;
+    }
+
+    .alert-product {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .alert-detail {
+      font-size: 14px;
+      color: var(--text-body);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .alert-delta {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .delta-primary {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--accent-alert-soft);
+      letter-spacing: -0.02em;
+    }
+
+    .alert-row.alert-positive .delta-primary {
+      color: var(--accent-blue-soft);
+    }
+
+    .delta-time {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Responsive Table (Modern Web Guidance: @container + sticky headers) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(460px, 60vh);
+      container-type: inline-size;
+    }
+
+    .table-wrapper:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: -2px;
+    }
+
+    table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 15px;
+      --label-2: "ASIN";
+      --label-3: "Current Price";
+      --label-4: "Target";
+      --label-5: "Stock";
+      --label-6: "Last Checked";
+    }
+
+    caption {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--bg-panel-elevated);
+    }
+
+    thead th {
+      text-align: left;
+      padding: 12px 16px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      transition: background-color 0.25s ease;
+    }
+
+    tbody tr.row-updated {
+      background-color: rgba(0, 82, 255, 0.14);
+    }
+
+    tbody th,
+    tbody td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      text-align: left;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: var(--bg-panel);
+    }
+
+    tbody tr.row-updated th {
+      background: #0F1A36;
+    }
+
+    .asin-code {
+      font-family: "Consolas", "Cascadia Mono", monospace;
+      font-size: 13px;
+      color: var(--accent-blue-soft);
+    }
+
+    .price-cell {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .stock-chip {
+      display: inline-block;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .stock-in {
+      background: var(--accent-navy);
+      border-left: 3px solid var(--accent-blue);
+      color: var(--text-primary);
+    }
+
+    .stock-out {
+      background: rgba(184, 82, 72, 0.22);
+      border-left: 3px solid var(--accent-alert);
+      color: var(--accent-alert-soft);
+    }
+
+    @container (width < 560px) {
+      table, thead, tbody, tr, th, td {
+        display: block;
+      }
+
+      thead {
+        display: none;
+      }
+
+      tbody tr {
+        margin: 12px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-panel-elevated);
+      }
+
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: #1B2130;
+        border-bottom: 1px solid var(--border-strong);
+      }
+
+      tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+      }
+
+      tbody td:nth-child(2)::before { content: var(--label-2) ": "; color: var(--text-muted); font-weight: 600; }
+      tbody td:nth-child(3)::before { content: var(--label-3) ": "; color: var(--text-muted); font-weight: 600; }
+      tbody td:nth-child(4)::before { content: var(--label-4) ": "; color: var(--text-muted); font-weight: 600; }
+      tbody td:nth-child(5)::before { content: var(--label-5) ": "; color: var(--text-muted); font-weight: 600; }
+      tbody td:nth-child(6)::before { content: var(--label-6) ": "; color: var(--text-muted); font-weight: 600; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-rail">
+    <div class="brand-block">
+      <span class="eyebrow">CHROME MCP + POSTGRES TRIGGER</span>
+      <h1>Competitor Price Monitor</h1>
+    </div>
+    <div class="status-strip">
+      <div id="connection-badge" class="status-badge" role="status" aria-live="polite">
+        <span class="status-square" aria-hidden="true"></span>
+        <span id="connection-text">CONNECTING...</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpi-grid" aria-label="Live monitoring metrics">
+    <div class="kpi-card">
+      <div class="kpi-label">Tracked SKUs</div>
+      <div id="kpi-skus" class="kpi-value">0</div>
+      <div class="kpi-sub">Active in Postgres</div>
+    </div>
+    <div class="kpi-card alert-kpi">
+      <div class="kpi-label">Live Alerts</div>
+      <div id="kpi-alerts" class="kpi-value">0</div>
+      <div class="kpi-sub">SQL Trigger Deterministic</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Last Payload</div>
+      <div id="kpi-tokens" class="kpi-value">--</div>
+      <div class="kpi-sub">vs 25,000 MCP cap</div>
+    </div>
+  </section>
+
+  <section class="section-block" aria-labelledby="alerts-heading">
+    <div class="section-header">
+      <h2 id="alerts-heading" class="section-title">Real-Time Postgres Alerts</h2>
+      <span id="alerts-meta" class="section-meta">0 events</span>
+    </div>
+    <div id="alerts-list" class="alerts-list" aria-live="assertive">
+      <div class="alert-empty">Waiting for Chrome MCP snapshot inserts...</div>
+    </div>
+  </section>
+
+  <section class="section-block" aria-labelledby="tracked-heading">
+    <div class="section-header">
+      <h2 id="tracked-heading" class="section-title">Tracked Competitor SKUs</h2>
+      <span id="table-meta" class="section-meta">Auto-updated via Realtime</span>
+    </div>
+    <div tabindex="0" role="region" aria-labelledby="tracked-heading" class="table-wrapper">
+      <table>
+        <caption id="tracked-table-caption">Tracked Amazon competitor products and stock status</caption>
+        <thead>
+          <tr>
+            <th scope="col">Product</th>
+            <th scope="col">ASIN</th>
+            <th scope="col">Current Price</th>
+            <th scope="col">Target</th>
+            <th scope="col">Stock</th>
+            <th scope="col">Last Checked</th>
+          </tr>
+        </thead>
+        <tbody id="products-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script type="module">
+    const state = {
+      products: new Map(),
+      alerts: [],
+      lastTokenCount: 0,
+      recentlyUpdatedId: null,
+    };
+
+    const usdFmt = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+    const timeFmt = new Intl.DateTimeFormat("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+
+    const els = {
+      connBadge: document.getElementById("connection-badge"),
+      connText: document.getElementById("connection-text"),
+      kpiSkus: document.getElementById("kpi-skus"),
+      kpiAlerts: document.getElementById("kpi-alerts"),
+      kpiTokens: document.getElementById("kpi-tokens"),
+      alertsList: document.getElementById("alerts-list"),
+      alertsMeta: document.getElementById("alerts-meta"),
+      productsTbody: document.getElementById("products-tbody"),
+    };
+
+    function formatMoney(val) {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) {
+        return "--";
+      }
+      return usdFmt.format(Number(val));
+    }
+
+    function formatTimestamp(iso) {
+      if (!iso) return "Pending";
+      const dt = new Date(iso);
+      if (Number.isNaN(dt.getTime())) return "Pending";
+      return timeFmt.format(dt);
+    }
+
+    function setConnectionStatus(label, isError = false) {
+      els.connText.textContent = label;
+      els.connBadge.classList.toggle("status-error", isError);
+    }
+
+    function alertBadgeLabel(alertType) {
+      switch (alertType) {
+        case "price_drop": return "PRICE DROP";
+        case "out_of_stock": return "OUT OF STOCK";
+        case "back_in_stock": return "BACK IN STOCK";
+        case "below_target": return "BELOW TARGET";
+        default: return "ALERT";
+      }
+    }
+
+    function renderKpis() {
+      els.kpiSkus.textContent = String(state.products.size);
+      els.kpiAlerts.textContent = String(state.alerts.length);
+      els.kpiTokens.textContent = state.lastTokenCount > 0
+        ? `${state.lastTokenCount.toLocaleString("en-US")} tok`
+        : "--";
+      els.alertsMeta.textContent = `${state.alerts.length} ${state.alerts.length === 1 ? "event" : "events"}`;
+    }
+
+    function renderAlerts() {
+      if (state.alerts.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "alert-empty";
+        empty.textContent = "Waiting for Chrome MCP snapshot inserts...";
+        els.alertsList.replaceChildren(empty);
+        return;
+      }
+
+      const nodes = state.alerts.slice(0, 12).map((alert) => {
+        const product = state.products.get(alert.product_id);
+        const productName = alert.product_name || product?.product_name || "Tracked Product";
+        const asin = alert.asin || product?.asin || "";
+        const isPositive = alert.alert_type === "back_in_stock" || alert.alert_type === "below_target";
+
+        const row = document.createElement("article");
+        row.className = isPositive ? "alert-row alert-positive" : "alert-row";
+
+        const tag = document.createElement("span");
+        tag.className = "alert-tag";
+        tag.textContent = alertBadgeLabel(alert.alert_type);
+
+        const main = document.createElement("div");
+        main.className = "alert-main";
+
+        const title = document.createElement("div");
+        title.className = "alert-product";
+        title.textContent = asin ? `${productName} (${asin})` : productName;
+
+        const detail = document.createElement("div");
+        detail.className = "alert-detail";
+        if (alert.alert_type === "out_of_stock") {
+          detail.textContent = `Currently unavailable — baseline ${formatMoney(alert.previous_price)} protected (zero false $0)`;
+        } else if (alert.alert_type === "back_in_stock") {
+          detail.textContent = `Inventory restored at ${formatMoney(alert.new_price)}`;
+        } else {
+          detail.textContent = `${formatMoney(alert.previous_price)} to ${formatMoney(alert.new_price)}`;
+        }
+        main.append(title, detail);
+
+        const deltaBox = document.createElement("div");
+        deltaBox.className = "alert-delta";
+
+        const deltaPrimary = document.createElement("div");
+        deltaPrimary.className = "delta-primary";
+        if (alert.delta_amount !== null && alert.delta_amount !== undefined) {
+          const sign = Number(alert.delta_amount) < 0 ? "-" : "+";
+          const pct = alert.delta_pct !== null && alert.delta_pct !== undefined
+            ? ` (${Number(alert.delta_pct).toFixed(1)}%)`
+            : "";
+          deltaPrimary.textContent = `${sign}${formatMoney(Math.abs(Number(alert.delta_amount)))}${pct}`;
+        } else if (alert.alert_type === "out_of_stock") {
+          deltaPrimary.textContent = "STOCKOUT";
+        } else {
+          deltaPrimary.textContent = "LIVE";
+        }
+
+        const deltaTime = document.createElement("div");
+        deltaTime.className = "delta-time";
+        deltaTime.textContent = formatTimestamp(alert.created_at);
+        deltaBox.append(deltaPrimary, deltaTime);
+
+        row.append(tag, main, deltaBox);
+        return row;
+      });
+
+      els.alertsList.replaceChildren(...nodes);
+    }
+
+    function renderProducts() {
+      const sorted = Array.from(state.products.values()).sort((a, b) =>
+        String(a.asin).localeCompare(String(b.asin))
+      );
+
+      const rows = sorted.map((p) => {
+        const tr = document.createElement("tr");
+        if (p.id === state.recentlyUpdatedId) {
+          tr.className = "row-updated";
+        }
+
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = p.product_name;
+
+        const tdAsin = document.createElement("td");
+        const code = document.createElement("span");
+        code.className = "asin-code";
+        code.textContent = p.asin;
+        tdAsin.append(code);
+
+        const tdPrice = document.createElement("td");
+        tdPrice.className = "price-cell";
+        tdPrice.textContent = formatMoney(p.last_price);
+
+        const tdTarget = document.createElement("td");
+        tdTarget.textContent = formatMoney(p.target_price);
+
+        const tdStock = document.createElement("td");
+        const chip = document.createElement("span");
+        chip.className = p.last_in_stock ? "stock-chip stock-in" : "stock-chip stock-out";
+        chip.textContent = p.last_in_stock ? "IN STOCK" : "OUT OF STOCK";
+        tdStock.append(chip);
+
+        const tdTime = document.createElement("td");
+        tdTime.textContent = formatTimestamp(p.last_checked_at);
+
+        tr.append(th, tdAsin, tdPrice, tdTarget, tdStock, tdTime);
+        return tr;
+      });
+
+      els.productsTbody.replaceChildren(...rows);
+    }
+
+    function renderAll() {
+      renderKpis();
+      renderAlerts();
+      renderProducts();
+    }
+
+    function startDemoReplay() {
+      setConnectionStatus("DEMO REPLAY // SSE LIVE");
+      const stream = new EventSource("/api/demo-stream");
+
+      stream.addEventListener("bootstrap", (evt) => {
+        const data = JSON.parse(evt.data);
+        state.products.clear();
+        for (const p of data.products) {
+          state.products.set(p.id, p);
+        }
+        state.alerts = data.alerts || [];
+        state.lastTokenCount = data.last_token_count || 0;
+        renderAll();
+      });
+
+      stream.addEventListener("snapshot_and_alert", (evt) => {
+        const data = JSON.parse(evt.data);
+        if (data.product) {
+          state.products.set(data.product.id, data.product);
+          state.recentlyUpdatedId = data.product.id;
+        }
+        if (data.alert) {
+          state.alerts.unshift(data.alert);
+        }
+        if (data.token_count) {
+          state.lastTokenCount = data.token_count;
+        }
+        renderAll();
+      });
+
+      stream.onerror = () => {
+        stream.close();
+      };
+    }
+
+    async function startSupabaseRealtime(supabaseUrl, supabaseKey) {
+      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+      const supabase = createClient(supabaseUrl, supabaseKey);
+
+      const [{ data: products, error: prodErr }, { data: alerts, error: alertErr }, { data: snaps }] =
+        await Promise.all([
+          supabase.from("tracked_products").select("*").eq("is_active", true).order("asin"),
+          supabase.from("price_alerts").select("*").order("created_at", { ascending: false }).limit(20),
+          supabase.from("price_snapshots").select("token_count").order("checked_at", { ascending: false }).limit(1),
+        ]);
+
+      if (prodErr || alertErr) {
+        setConnectionStatus("RLS / QUERY ERROR", true);
+        console.error(prodErr || alertErr);
+        return;
+      }
+
+      state.products.clear();
+      for (const p of products || []) {
+        state.products.set(p.id, p);
+      }
+      state.alerts = alerts || [];
+      if (snaps && snaps.length > 0 && snaps[0].token_count) {
+        state.lastTokenCount = snaps[0].token_count;
+      }
+      renderAll();
+
+      supabase
+        .channel("amazon-price-monitor-live")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "tracked_products" },
+          (payload) => {
+            if (payload.new && payload.new.id) {
+              state.products.set(payload.new.id, payload.new);
+              state.recentlyUpdatedId = payload.new.id;
+              renderAll();
+            }
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "price_alerts" },
+          (payload) => {
+            if (payload.new) {
+              state.alerts.unshift(payload.new);
+              renderAll();
+            }
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "price_snapshots" },
+          (payload) => {
+            if (payload.new && payload.new.token_count) {
+              state.lastTokenCount = payload.new.token_count;
+              renderKpis();
+            }
+          }
+        )
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            setConnectionStatus("REALTIME // SUBSCRIBED");
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            setConnectionStatus(`REALTIME // ${status}`, true);
+          }
+        });
+    }
+
+    async function boot() {
+      try {
+        const res = await fetch("/api/config", { cache: "no-store" });
+        const cfg = await res.json();
+        if (cfg.mode === "supabase_realtime" && cfg.supabaseUrl && cfg.supabaseKey) {
+          await startSupabaseRealtime(cfg.supabaseUrl, cfg.supabaseKey);
+        } else {
+          startDemoReplay();
+        }
+      } catch (err) {
+        setConnectionStatus("OFFLINE", true);
+        console.error(err);
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
