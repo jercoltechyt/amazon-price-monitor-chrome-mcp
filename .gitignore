@@ -1,0 +1,25 @@
+# Environment & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Browser demo profiles & logs
+chrome_profile/
+chrome_amazon_profile/
+chrome_dashboard_profile/
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
