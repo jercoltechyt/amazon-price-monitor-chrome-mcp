@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--autoConnect"
+      ],
+      "_comment_dedicated_profile": "For an isolated demo profile launched by scripts/launch_split_screen.ps1, swap --autoConnect for --browserUrl=http://127.0.0.1:9222"
+    },
+    "supabase": {
+      "url": "https://mcp.supabase.com/mcp?project_ref=YOUR_PROJECT_REF&features=database",
+      "_comment_security": "Scope to a single project_ref + features=database and keep manual tool approval enabled to prevent indirect prompt injection."
+    }
+  }
+}
