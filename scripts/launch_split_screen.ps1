@@ -111,21 +111,23 @@ public static class SplitWin32 {
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
-    public static List<IntPtr> GetVisibleChromeHwnds() {
-        var result = new List<IntPtr>();
+    public static long[] GetVisibleChromeHwndIds() {
+        var result = new List<long>();
         EnumWindows((hWnd, lParam) => {
             if (!IsWindowVisible(hWnd)) return true;
             var sb = new StringBuilder(256);
             GetClassName(hWnd, sb, sb.Capacity);
             if (sb.ToString() == "Chrome_WidgetWin_1") {
-                result.Add(hWnd);
+                result.Add(hWnd.ToInt64());
             }
             return true;
         }, IntPtr.Zero);
-        return result;
+        return result.ToArray();
     }
 
-    public static void SnapAndBringToFront(IntPtr hWnd, int x, int y, int w, int h) {
+    public static void SnapAndBringToFront(long hWndId, int x, int y, int w, int h) {
+        if (hWndId == 0) return;
+        IntPtr hWnd = new IntPtr(hWndId);
         IntPtr HWND_TOPMOST = new IntPtr(-1);
         IntPtr HWND_NOTOPMOST = new IntPtr(-2);
         uint SWP_SHOWWINDOW = 0x0040;
@@ -140,30 +142,32 @@ public static class SplitWin32 {
 
 function Wait-ForNewChromeWindow {
     param(
-        [IntPtr[]]$ExistingHwnds,
+        [long[]]$ExistingIds,
         [int]$X, [int]$Y, [int]$W, [int]$H
     )
     $existingSet = @{}
-    foreach ($h in $ExistingHwnds) { $existingSet[$h.ToInt64()] = $true }
+    if ($ExistingIds) {
+        foreach ($id in $ExistingIds) { $existingSet[$id] = $true }
+    }
     for ($i = 0; $i -lt 50; $i++) {
-        $current = [SplitWin32]::GetVisibleChromeHwnds()
-        foreach ($h in $current) {
-            if (-not $existingSet.ContainsKey($h.ToInt64())) {
+        $current = [SplitWin32]::GetVisibleChromeHwndIds()
+        foreach ($id in $current) {
+            if (-not $existingSet.ContainsKey($id)) {
                 Start-Sleep -Milliseconds 250
-                [SplitWin32]::SnapAndBringToFront($h, $X, $Y, $W, $H)
-                return $h
+                [SplitWin32]::SnapAndBringToFront($id, $X, $Y, $W, $H)
+                return $id
             }
         }
         Start-Sleep -Milliseconds 150
     }
-    return [IntPtr]::Zero
+    return 0L
 }
 
 New-Item -ItemType Directory -Force -Path $LeftProfile  | Out-Null
 New-Item -ItemType Directory -Force -Path $RightProfile | Out-Null
 
 # 3. Left window: Real Chrome with clean English profile & CDP enabled
-$beforeLeft = [SplitWin32]::GetVisibleChromeHwnds()
+[long[]]$beforeLeft = [SplitWin32]::GetVisibleChromeHwndIds()
 $leftArgs = @(
     "--user-data-dir=`"$LeftProfile`"",
     "--remote-debugging-port=$DebugPort",
@@ -176,10 +180,10 @@ $leftArgs = @(
     $StartUrl
 )
 Start-Process -FilePath $ChromeExe -ArgumentList $leftArgs -WindowStyle Normal | Out-Null
-$leftHwnd = Wait-ForNewChromeWindow -ExistingHwnds $beforeLeft -X $work.X -Y $work.Y -W $halfW -H $fullH
+[long]$leftId = Wait-ForNewChromeWindow -ExistingIds $beforeLeft -X $work.X -Y $work.Y -W $halfW -H $fullH
 
 # 4. Right window: Chrome App Mode pointing at localhost:3000 Realtime Dashboard
-$beforeRight = [SplitWin32]::GetVisibleChromeHwnds()
+[long[]]$beforeRight = [SplitWin32]::GetVisibleChromeHwndIds()
 $rightArgs = @(
     "--user-data-dir=`"$RightProfile`"",
     "--app=$DashboardUrl",
@@ -190,17 +194,13 @@ $rightArgs = @(
     "--window-size=$halfW,$fullH"
 )
 Start-Process -FilePath $ChromeExe -ArgumentList $rightArgs -WindowStyle Normal | Out-Null
-$rightHwnd = Wait-ForNewChromeWindow -ExistingHwnds $beforeRight -X ($work.X + $halfW) -Y $work.Y -W $halfW -H $fullH
+[long]$rightId = Wait-ForNewChromeWindow -ExistingIds $beforeRight -X ($work.X + $halfW) -Y $work.Y -W $halfW -H $fullH
 
 # Re-assert both side by side cleanly on top
-if ($leftHwnd -ne [IntPtr]::Zero) {
-    [SplitWin32]::SnapAndBringToFront($leftHwnd, $work.X, $work.Y, $halfW, $fullH)
-}
-if ($rightHwnd -ne [IntPtr]::Zero) {
-    [SplitWin32]::SnapAndBringToFront($rightHwnd, ($work.X + $halfW), $work.Y, $halfW, $fullH)
-}
+[SplitWin32]::SnapAndBringToFront($leftId,  $work.X,            $work.Y, $halfW, $fullH)
+[SplitWin32]::SnapAndBringToFront($rightId, ($work.X + $halfW), $work.Y, $halfW, $fullH)
 
-Write-Output "SPLIT_SCREEN_READY: Left=Chrome(CDP:$DebugPort,HWND:$leftHwnd) | Right=$DashboardUrl(HWND:$rightHwnd)"
+Write-Output "SPLIT_SCREEN_READY: Left=Chrome(CDP:$DebugPort,HWND:$leftId) | Right=$DashboardUrl(HWND:$rightId)"
 
 if ($KeepAlive) {
     Write-Output "KEEP_ALIVE_ACTIVE: Holding split-screen session open for MCP agent."
