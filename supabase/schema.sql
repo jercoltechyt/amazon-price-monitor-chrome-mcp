@@ -183,8 +183,11 @@ for each row
 execute function public.handle_price_snapshot();
 
 -- ============================================================================
--- Row Level Security (Read-Only for Dashboard Publishable/Anon Key)
+-- Row Level Security + Read-Only Grants (Dashboard Publishable/Anon Key)
 -- ============================================================================
+grant usage on schema public to anon, authenticated;
+grant select on public.tracked_products, public.price_snapshots, public.price_alerts to anon, authenticated;
+
 alter table public.tracked_products enable row level security;
 alter table public.price_snapshots enable row level security;
 alter table public.price_alerts enable row level security;
