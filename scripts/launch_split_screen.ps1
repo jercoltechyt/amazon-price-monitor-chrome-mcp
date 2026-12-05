@@ -169,7 +169,7 @@ New-Item -ItemType Directory -Force -Path $RightProfile | Out-Null
 # 3. Left window: Real Chrome with clean English profile & CDP enabled
 [long[]]$beforeLeft = [SplitWin32]::GetVisibleChromeHwndIds()
 $leftArgs = @(
-    "--user-data-dir=`"$LeftProfile`"",
+    "--user-data-dir=$LeftProfile",
     "--remote-debugging-port=$DebugPort",
     "--lang=en-US",
     "--no-first-run",
@@ -185,7 +185,7 @@ Start-Process -FilePath $ChromeExe -ArgumentList $leftArgs -WindowStyle Normal |
 # 4. Right window: Chrome App Mode pointing at localhost:3000 Realtime Dashboard
 [long[]]$beforeRight = [SplitWin32]::GetVisibleChromeHwndIds()
 $rightArgs = @(
-    "--user-data-dir=`"$RightProfile`"",
+    "--user-data-dir=$RightProfile",
     "--app=$DashboardUrl",
     "--lang=en-US",
     "--no-first-run",
