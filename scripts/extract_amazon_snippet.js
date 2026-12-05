@@ -54,8 +54,9 @@
     }
   }
 
-  const availEl = document.querySelector("#availability, #outOfStock");
-  const stockLabel = availEl ? availEl.textContent.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  const availEl = document.querySelector("#availability span, #availability, #outOfStock");
+  const stockRaw = availEl ? (availEl.innerText || availEl.textContent || "") : "";
+  const stockLabel = stockRaw.split("{")[0].replace(/\s+/g, " ").trim().slice(0, 80);
   const lowerStock = stockLabel.toLowerCase();
   const hasAddToCart = Boolean(document.querySelector("#add-to-cart-button, #buy-now-button"));
   const explicitlyOut =
