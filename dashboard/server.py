@@ -110,21 +110,21 @@ def build_demo_events() -> list[dict[str, Any]]:
                 "products": [
                     {
                         "id": "11111111-1111-4111-8111-111111111101",
-                        "asin": "B09HM94VDS",
-                        "product_name": "Logitech MX Master 3S Wireless Mouse",
-                        "url": "https://www.amazon.com/dp/B09HM94VDS",
-                        "target_price": 105.00,
-                        "last_price": 119.99,
+                        "asin": "B0863TXGM3",
+                        "product_name": "Sony WH-1000XM4 Wireless Noise Cancelling Headphones",
+                        "url": "https://www.amazon.com/dp/B0863TXGM3",
+                        "target_price": 220.00,
+                        "last_price": 248.00,
                         "last_in_stock": True,
                         "last_checked_at": None,
                     },
                     {
                         "id": "11111111-1111-4111-8111-111111111102",
-                        "asin": "B07G4MNFS1",
-                        "product_name": "Sony WH-1000XM3 Wireless Headphones",
-                        "url": "https://www.amazon.com/dp/B07G4MNFS1",
-                        "target_price": 260.00,
-                        "last_price": 299.00,
+                        "asin": "B09HM94VDS",
+                        "product_name": "Logitech MX Master 3S Wireless Mouse",
+                        "url": "https://www.amazon.com/dp/B09HM94VDS",
+                        "target_price": 105.00,
+                        "last_price": 119.99,
                         "last_in_stock": True,
                         "last_checked_at": None,
                     },
@@ -139,27 +139,27 @@ def build_demo_events() -> list[dict[str, Any]]:
             "payload": {
                 "product": {
                     "id": "11111111-1111-4111-8111-111111111101",
-                    "asin": "B09HM94VDS",
-                    "product_name": "Logitech MX Master 3S Wireless Mouse",
-                    "url": "https://www.amazon.com/dp/B09HM94VDS",
-                    "target_price": 105.00,
-                    "last_price": 99.99,
+                    "asin": "B0863TXGM3",
+                    "product_name": "Sony WH-1000XM4 Wireless Noise Cancelling Headphones",
+                    "url": "https://www.amazon.com/dp/B0863TXGM3",
+                    "target_price": 220.00,
+                    "last_price": 198.00,
                     "last_in_stock": True,
                     "last_checked_at": now_iso,
                 },
                 "alert": {
                     "id": 1,
                     "product_id": "11111111-1111-4111-8111-111111111101",
-                    "asin": "B09HM94VDS",
-                    "product_name": "Logitech MX Master 3S Wireless Mouse",
+                    "asin": "B0863TXGM3",
+                    "product_name": "Sony WH-1000XM4 Wireless Noise Cancelling Headphones",
                     "alert_type": "price_drop",
-                    "previous_price": 119.99,
-                    "new_price": 99.99,
-                    "delta_amount": -20.00,
-                    "delta_pct": -16.67,
+                    "previous_price": 248.00,
+                    "new_price": 198.00,
+                    "delta_amount": -50.00,
+                    "delta_pct": -20.16,
                     "created_at": now_iso,
                 },
-                "token_count": 178,
+                "token_count": 46,
             },
         },
         {
@@ -168,33 +168,47 @@ def build_demo_events() -> list[dict[str, Any]]:
             "payload": {
                 "product": {
                     "id": "11111111-1111-4111-8111-111111111102",
-                    "asin": "B07G4MNFS1",
-                    "product_name": "Sony WH-1000XM3 Wireless Headphones",
-                    "url": "https://www.amazon.com/dp/B07G4MNFS1",
-                    "target_price": 260.00,
-                    "last_price": 299.00,
+                    "asin": "B09HM94VDS",
+                    "product_name": "Logitech MX Master 3S Wireless Mouse",
+                    "url": "https://www.amazon.com/dp/B09HM94VDS",
+                    "target_price": 105.00,
+                    "last_price": 119.99,
                     "last_in_stock": False,
                     "last_checked_at": now_iso,
                 },
                 "alert": {
                     "id": 2,
                     "product_id": "11111111-1111-4111-8111-111111111102",
-                    "asin": "B07G4MNFS1",
-                    "product_name": "Sony WH-1000XM3 Wireless Headphones",
+                    "asin": "B09HM94VDS",
+                    "product_name": "Logitech MX Master 3S Wireless Mouse",
                     "alert_type": "out_of_stock",
-                    "previous_price": 299.00,
+                    "previous_price": 119.99,
                     "new_price": None,
                     "delta_amount": None,
                     "delta_pct": None,
                     "created_at": now_iso,
                 },
-                "token_count": 162,
+                "token_count": 69,
             },
         },
     ]
 
 
-def make_handler(config: dict[str, Any], static_dir: Path) -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    config: dict[str, Any],
+    static_dir: Path,
+    repo_root: Path | None = None,
+    force_demo_replay: bool | None = None,
+) -> type[BaseHTTPRequestHandler]:
+    effective_force_demo = (
+        (config.get("mode") == "demo_replay") if force_demo_replay is None else force_demo_replay
+    )
+
+    def current_config() -> dict[str, Any]:
+        if repo_root is not None and not effective_force_demo:
+            return resolve_runtime_config(repo_root, demo_replay=False)
+        return config
+
     class MonitorHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
             # Quiet clean stdout log
@@ -215,11 +229,12 @@ def make_handler(config: dict[str, Any], static_dir: Path) -> type[BaseHTTPReque
             route = parsed.path
 
             if route == "/api/health":
-                self._send_json({"status": "ok", "mode": config["mode"]})
+                live_cfg = current_config()
+                self._send_json({"status": "ok", "mode": live_cfg["mode"]})
                 return
 
             if route == "/api/config":
-                self._send_json(config)
+                self._send_json(current_config())
                 return
 
             if route == "/api/demo-stream":
@@ -264,7 +279,12 @@ def make_handler(config: dict[str, Any], static_dir: Path) -> type[BaseHTTPReque
 
 def run_server(host: str, port: int, demo_replay: bool) -> int:
     config = resolve_runtime_config(REPO_ROOT, demo_replay=demo_replay)
-    handler_cls = make_handler(config, STATIC_DIR)
+    handler_cls = make_handler(
+        config,
+        STATIC_DIR,
+        repo_root=REPO_ROOT,
+        force_demo_replay=demo_replay,
+    )
     server = ThreadingHTTPServer((host, port), handler_cls)
     print(f"Price Monitor Dashboard listening on http://{host}:{port} (mode={config['mode']})")
     try:
