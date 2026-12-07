@@ -48,8 +48,8 @@ An open-source, production-ready reference architecture for monitoring **10 to 5
 
 ### 1. Create Tables, Trigger, RLS & Realtime in Supabase
 Open your Supabase project's **SQL Editor** and run:
-1. [`supabase/schema.sql`](supabase/schema.sql) — creates `tracked_products`, `price_snapshots`, `price_alerts`, the deterministic `AFTER INSERT` trigger, read-only `anon` RLS policies, and `supabase_realtime` publication membership.
-2. [`supabase/seed_demo_products.sql`](supabase/seed_demo_products.sql) — seeds two real Amazon ASINs (`B09HM94VDS`, `B07G4MNFS1`) so you can test immediately.
+1. [`supabase/schema.sql`](supabase/schema.sql) — creates `tracked_products`, `price_snapshots`, `price_alerts`, the deterministic `AFTER INSERT` trigger, explicit `GRANT SELECT` + read-only `anon` RLS policies, and `supabase_realtime` publication membership.
+2. [`supabase/seed_demo_products.sql`](supabase/seed_demo_products.sql) — seeds two real Amazon ASINs (`B0863TXGM3`, `B09HM94VDS`) so you can test immediately.
 
 > **Why Supabase Realtime instead of Table Editor?** Supabase Studio's Table Editor does not auto-refresh on external inserts. Enabling `supabase_realtime` plus read-only `SELECT` RLS policies lets the dashboard push live alerts automatically.
 
@@ -58,7 +58,7 @@ Open your Supabase project's **SQL Editor** and run:
 Copy-Item .env.example .env
 ```
 Fill in `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (your public `sb_publishable_...` or `anon` key).
-`dashboard/server.py` enforces a built-in **security guard** that refuses to start if you accidentally paste a `service_role` JWT, `sb_secret_*`, or Personal Access Token (`sbp_*`).
+`dashboard/server.py` hot-reloads `.env` on every browser refresh (`F5`) and enforces a built-in **security guard** that refuses to serve a `service_role` JWT, `sb_secret_*`, or Personal Access Token (`sbp_*`).
 
 ### 3. Configure Scoped MCP Servers
 Merge [`mcp_configs/mcp_servers.example.json`](mcp_configs/mcp_servers.example.json) into your AI client config:
@@ -102,6 +102,21 @@ During live demos we place Chrome on the left and the dashboard on the right so 
 | **Live local Chrome (zero extensions)** | `chrome-devtools-mcp@latest --autoConnect` | Official Google MCP server; attaches directly to Chrome 144+ via CDP and exposes `evaluate_script`. |
 | **Built-in CAPTCHA pause + `max_chars` guard** | `@agent360/browser-mcp@latest` (`browsermcp.dev`) | Exposes 41 granular tools including `browser_get_page_content(selector, max_chars)` and `browser_ask_user` to pause for manual CAPTCHA/2FA completion. |
 | **Scheduled background execution** | `@playwright/mcp@latest --cdp-endpoint=chrome` | Ideal for repeatable scheduled runs and accessibility-tree automation in background workers. |
+
+---
+
+## Troubleshooting & Companion Video Guides
+
+### Common Real-World Gotchas
+- **Outside the US (`"cannot be shipped to your selected delivery location"` / `price_numeric: null`):** Brand-new Chrome profiles inherit your IP country, causing Amazon.com to hide US Buy Box prices on domestic-only SKUs. Click **Deliver to** in the top-left of Amazon once in the demo Chrome window and enter a US ZIP code (for example, `10001`). Chrome persists that cookie across future runs inside `chrome_amazon_profile/`.
+- **Windows MCP `spawn npx ENOENT` in Cursor or Claude Desktop:** Desktop GUI apps on Windows often miss user `PATH` entries. Replace `"command": "npx"` with the full path from `where.exe npx` (e.g., `C:\\Program Files\\nodejs\\npx.cmd`).
+- **Editing `.env` while `localhost:3000` is already open:** Simply press `F5` in the dashboard window—`dashboard/server.py` reloads `.env` dynamically (including Windows PowerShell UTF-8 BOM files) without restarting Python.
+
+### Step-by-Step Video Guides
+- **Prerequisite — 2-Minute Supabase MCP Setup:** [Ridiculously Easy AI Database Access via MCP](https://www.youtube.com/watch?v=DdU8Yvki3oA)
+- **Core Stack — Chrome DevTools MCP Deep-Dive:** [Chrome DevTools MCP: Stop AI Writing Broken Code](https://www.youtube.com/watch?v=OhJfAZpu5Ss)
+- **Windows Troubleshooting — Fixing MCP `spawn ENOENT`:** [Cursor AI: Fixing MCP Server 'spawn ENOENT' Crashing](https://www.youtube.com/watch?v=SASAAUOBsx0)
+- **Architecture Context — Why Anti-Bots & Fingerprints Block Headless Bots:** [How Cloudflare Actually Identifies Bots And How to Fix It](https://www.youtube.com/watch?v=jqrdvNNWUW8)
 
 ---
 
