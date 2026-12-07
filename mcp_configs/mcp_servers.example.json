@@ -7,11 +7,13 @@
         "chrome-devtools-mcp@latest",
         "--autoConnect"
       ],
-      "_comment_dedicated_profile": "For an isolated demo profile launched by scripts/launch_split_screen.ps1, swap --autoConnect for --browserUrl=http://127.0.0.1:9222"
+      "_comment_dedicated_profile": "For an isolated demo profile launched by scripts/launch_split_screen.ps1, swap --autoConnect for --browserUrl=http://127.0.0.1:9222",
+      "_comment_windows_enoent": "On Windows GUI clients (Cursor / Claude Desktop), if 'npx' throws spawn ENOENT, set command to the full path from 'where.exe npx' (e.g. C:\\Program Files\\nodejs\\npx.cmd)."
     },
     "supabase": {
       "url": "https://mcp.supabase.com/mcp?project_ref=YOUR_PROJECT_REF&features=database",
-      "_comment_security": "Scope to a single project_ref + features=database and keep manual tool approval enabled to prevent indirect prompt injection."
+      "_comment_security": "Hosted OAuth (recommended): Scope to a single project_ref + features=database and keep manual tool approval enabled to prevent indirect prompt injection.",
+      "_comment_local_cli_alternative": "If your MCP client uses local stdio instead of OAuth URL, use command 'npx' with args ['-y', '@supabase/mcp-server-supabase@latest', '--project-ref=YOUR_PROJECT_REF', '--features=database'] and env {'SUPABASE_ACCESS_TOKEN': 'sbp_...'}."
     }
   }
 }
