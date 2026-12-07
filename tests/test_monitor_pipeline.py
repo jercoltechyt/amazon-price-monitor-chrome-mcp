@@ -80,6 +80,32 @@ class TestDashboardSecurityAndServer(unittest.TestCase):
         self.assertTrue(is_forbidden_secret_key(service_jwt)[0])
         anon_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig"
         self.assertFalse(is_forbidden_secret_key(anon_jwt)[0])
+        self.assertFalse(is_forbidden_secret_key("sb_publishable_demo_public_key")[0])
+
+    def test_live_dotenv_hot_reload_without_restart(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            init_cfg = resolve_runtime_config(tmp_root, demo_replay=False)
+            self.assertEqual(init_cfg["mode"], "demo_replay")
+            srv = ThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                make_handler(init_cfg, STATIC_DIR, repo_root=tmp_root, force_demo_replay=False),
+            )
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                # Write .env with UTF-8 BOM while server is ALREADY running
+                env_bytes = b"\xef\xbb\xbfSUPABASE_URL=https://demo123.supabase.co\nSUPABASE_PUBLISHABLE_KEY=sb_publishable_test123\n"
+                (tmp_root / ".env").write_bytes(env_bytes)
+                with urlopen(f"http://127.0.0.1:{port}/api/config", timeout=5) as resp:
+                    reloaded = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(reloaded["mode"], "supabase_realtime")
+                    self.assertEqual(reloaded["supabaseUrl"], "https://demo123.supabase.co")
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
     def test_http_endpoints_and_ui_rendering(self) -> None:
         cfg = resolve_runtime_config(REPO_ROOT, demo_replay=True)
