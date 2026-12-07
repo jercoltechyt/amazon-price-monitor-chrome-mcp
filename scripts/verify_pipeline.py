@@ -152,6 +152,7 @@ def verify_sql_schema() -> None:
         "after insert on public.price_snapshots",
         "new.price_numeric is not null and new.price_numeric > 0",
         "if new.status <> 'ok' then",
+        "grant select on public.tracked_products, public.price_snapshots, public.price_alerts to anon, authenticated",
         "alter table public.tracked_products enable row level security",
         "supabase_realtime",
     ]
@@ -174,11 +175,11 @@ def verify_trigger_determinism() -> None:
     )
     sim.products["p2"] = ProductRow(
         product_id="p2",
-        asin="B07G4MNFS1",
-        product_name="Sony WH-1000XM3",
-        target_price=Decimal("260.00"),
+        asin="B0863TXGM3",
+        product_name="Sony WH-1000XM4",
+        target_price=Decimal("220.00"),
         min_drop_amount=Decimal("5.00"),
-        last_price=Decimal("299.00"),
+        last_price=Decimal("248.00"),
         last_in_stock=True,
     )
 
@@ -194,11 +195,11 @@ def verify_trigger_determinism() -> None:
     assert drop_alerts[0].delta_amount == Decimal("-14.00")
     assert drop_alerts[0].delta_pct == Decimal("-11.67")
 
-    # 3. Stockout with NULL price preserves last_price ($299.00) and emits out_of_stock
+    # 3. Stockout with NULL price preserves last_price ($248.00) and emits out_of_stock
     oos_alerts = sim.insert_snapshot("p2", None, False, status="ok")
     assert len(oos_alerts) == 1
     assert oos_alerts[0].alert_type == "out_of_stock"
-    assert sim.products["p2"].last_price == Decimal("299.00")
+    assert sim.products["p2"].last_price == Decimal("248.00")
     assert sim.products["p2"].last_in_stock is False
 
     print("[PASS] Deterministic SQL trigger parity verified (0 false zeros, exact -11.67% delta).")
